@@ -18,7 +18,7 @@
     "./customize/*": "./customize/*.mjs"
   },
   "scripts": {
-    "build": "gulp build",
+    "build": "gulp build --modules=appnexusBidAdapter,pubmaticBidAdapter,pubmaticAnalyticsAdapter,gamAdServerVideo,gptPreAuction,instreamTracking,openwrapConvert,prebidServerBidAdapter,owGeoDetection,consentManagementTcf,consentManagementGpp,consentManagementUsp,bidViewability",
     "serve": "gulp serve",
     "test": "gulp test",
     "lint": "gulp lint"
@@ -46,7 +46,7 @@
     "header bidding",
     "prebid"
   ],
-  "globalVarName": "pbjs",
+  "globalVarName": "cnvrtpbjs",
   "defineGlobal": true,
   "author": "The prebid.js contributors",
   "license": "Apache-2.0",

@@ -1,0 +1,80 @@
+<html>
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>No Adserver Example</title>
+
+    <script>
+        window._iub = window._iub || {};
+        _iub.csConfiguration = {
+            cookiePolicyId: 417383,
+            siteId: 1,
+            logLevel: 'error',
+            lang: 'en',
+            enableTcf: true,
+        };
+    </script>
+    <script src="https://cdn.iubenda.com/cs/tcf/beta/stub.js"></script>
+    <script async src="https://cdn.iubenda.com/cs/beta/iubenda_cs.js"></script>
+
+    <script src="../build/dist/prebid.js"></script>
+</head>
+
+<body>
+
+    <!-- javascript -->
+
+
+<script>
+    var cnvrtpbjs = cnvrtpbjs || {};
+    cnvrtpbjs.que = cnvrtpbjs.que || [];
+
+    var customkeys = {TargetingParams:{}};
+
+    cnvrtpbjs.que.push(function() {
+        var CNVRTPWT = window.CNVRTPWT || {};
+        var obj = {
+            adUnits: [{
+    code: '8375_leaderboard',
+    ortb2Imp: {
+        tagid: '8375',
+        ext: {}
+    },
+    mediaTypes: {
+        banner: {
+            sizes: [
+               [728, 90]
+            ]
+        }
+    }
+}],
+            publisherId: '1681',
+            accountId: '1681',
+            timeout: 1000,
+            adapter: 'prebidServer',
+            endpoint: 'https://ci-va2qa-mgmt.pubmatic.com/adservercommerce/convert/onsite/multi',
+            extPrebid: customkeys
+        }
+        CNVRTPWT.requestConvertServer(obj);
+        cnvrtpbjs.requestBids({
+            timeout: 2000,
+            bidsBackHandler: CNVRTPWT.renderAllAdUnits
+        });
+
+        // CNVRTPWT.requestConvertServer(obj, function() {
+        //     cnvrtpbjs.requestBids({
+        //         timeout: 2000,
+        //         bidsBackHandler: CNVRTPWT.renderAllAdUnits
+        //     });
+        // });
+    });
+</script>
+
+
+    <h5>test-div</h5>
+    <div id='test-div'></div>
+</body>
+
+</html>
