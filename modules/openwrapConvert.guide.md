@@ -1,6 +1,6 @@
 # `modules/openwrapConvert.js` – Implementation Guide
 
-This document explains **every major behavior implemented in** `modules/openwrapConvert.js`, with a focus on the entrypoint **`window.CNVRTPWT.requestConvertServer(obj, callback)`** and the *Dynamic Consent Management Handler* embedded in this module.
+This document explains **every major behavior implemented in** `modules/openwrapConvert.js`, with a focus on the entrypoint **`window.CNVRTPWT.requestConvertServer(obj[, callback])`** and the *Dynamic Consent Management Handler* embedded in this module.
 
 It also covers `modules/owGeoDetection.js` because `openwrapConvert.js` relies on `getGlobal().detectLocation`, `getGlobal().getDataFromLocalStorage`, and `getGlobal().setAndStringifyToLocalStorage`, which are implemented there.
 
@@ -26,7 +26,7 @@ If you are using a standard Prebid build, mentally substitute `pbjs` for `cnvrtp
   - `window.PWT.renderOne(winningBid)`
 
 - **2) S2S request bootstrapper (entrypoint)**
-  - `window.PWT.requestConvertServer(obj)`
+  - `window.PWT.requestConvertServer(obj[, callback])`
   - Sets up Prebid Server (S2S) config and adUnits based on a provided config object.
 
 - **3) Dynamic Consent Management Handler (in-file orchestration)**
@@ -101,9 +101,14 @@ Important: `openwrapConvert.js` calls `getGlobal().detectLocation(...)` and `get
 
 ---
 
-## 4. Main entrypoint: `window.PWT.requestConvertServer(obj)`
+## 4. Main entrypoint: `window.PWT.requestConvertServer(obj[, callback])`
 
 This is the function new integrators will most likely call.
+
+It supports both patterns:
+
+- Passing a `callback` (legacy / explicit sequencing).
+- Using the returned Promise (resolves after consent + S2S + adUnits setup completes).
 
 ### 4.1 Purpose
 
@@ -235,8 +240,8 @@ owNamespace.setConfig({
 
 ```mermaid
 flowchart TD
-  A[window.PWT.requestConvertServer(obj)] --> B{publisherId present?}
-  B -- no --> B1[logWarn + return]
+  A[window.PWT.requestConvertServer(obj[, callback])] --> B{publisherId present?}
+  B -- no --> B1[logWarn + return/reject]
   B -- yes --> C[window.PWT.publisherId = obj.publisherId]
   C --> D[timeMetrics.recordEntryTime(CMP_CALLING_TIME)]
   D --> E[ConsentResolver.getConsentManagementConfig(cb)]
@@ -589,7 +594,15 @@ window.PWT.requestConvertServer({
   profileid: 'p1',
   versionid: 'v1',
   adUnits: [/* standard Prebid adUnits */]
+}, function () {
+  // Safe sequencing: requestBids starts after consent + S2S + adUnits are configured.
+  pbjs.requestBids({
+    bidsBackHandler: window.PWT.renderAllAdUnits
+  });
 });
+
+// Alternatively, you can use the returned Promise:
+// window.PWT.requestConvertServer({ ... }).then(() => pbjs.requestBids({ bidsBackHandler: window.PWT.renderAllAdUnits }));
 ```
 
 ---

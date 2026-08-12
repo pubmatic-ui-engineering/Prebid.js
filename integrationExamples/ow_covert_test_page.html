@@ -6,7 +6,7 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>No Adserver Example</title>
 
-    <script>
+    <!-- <script>
         window._iub = window._iub || {};
         _iub.csConfiguration = {
             cookiePolicyId: 417383,
@@ -18,8 +18,18 @@
     </script>
     <script src="https://cdn.iubenda.com/cs/tcf/beta/stub.js"></script>
     <script async src="https://cdn.iubenda.com/cs/beta/iubenda_cs.js"></script>
+    -->
+ <!-- new prebid -->
+ <script src="https://commercecdn.pubmatic.com/convert/js/v1/ci/responsiveAd.js"></script>
+ <script>
+    ResponsiveAd.init({
+        slotIds: ['7774_responsive_slot_yp'],
+    });
+</script>
+    <script src="../build/dist/prebid.js"></script> 
 
-    <script src="../build/dist/prebid.js"></script>
+    <!-- old prebid -->
+    <!-- <script async src="https://commercecdn.pubmatic.com/convert/js/prebid/ci/prebid.js"></script> -->
 </head>
 
 <body>
@@ -32,12 +42,13 @@
     cnvrtpbjs.que = cnvrtpbjs.que || [];
 
     var customkeys = {TargetingParams:{}};
+    cnvrtpbjs.que.push(    function(){cnvrtpbjs.setConfig({ debug: true })})
 
     cnvrtpbjs.que.push(function() {
         var CNVRTPWT = window.CNVRTPWT || {};
         var obj = {
             adUnits: [{
-    code: '8375_leaderboard',
+    code: '7774_responsive_slot_yp',
     ortb2Imp: {
         tagid: '8375',
         ext: {}
@@ -45,7 +56,7 @@
     mediaTypes: {
         banner: {
             sizes: [
-               [728, 90]
+               [0, 0]
             ]
         }
     }
@@ -54,27 +65,30 @@
             accountId: '1681',
             timeout: 1000,
             adapter: 'prebidServer',
-            endpoint: 'https://ci-va2qa-mgmt.pubmatic.com/adservercommerce/convert/onsite/multi',
+            endpoint: 'http://127.0.0.1:5000/api/data',
             extPrebid: customkeys
         }
-        CNVRTPWT.requestConvertServer(obj);
-        cnvrtpbjs.requestBids({
-            timeout: 2000,
-            bidsBackHandler: CNVRTPWT.renderAllAdUnits
-        });
 
-        // CNVRTPWT.requestConvertServer(obj, function() {
+        // Recommended: start the auction only after OW consent + S2S + adUnits are configured.
+        // CNVRTPWT.requestConvertServer(obj, function () {
         //     cnvrtpbjs.requestBids({
         //         timeout: 2000,
         //         bidsBackHandler: CNVRTPWT.renderAllAdUnits
         //     });
         // });
+
+        // Backward-compat: sequential calls still work; requestBids will be queued internally until ready.
+        CNVRTPWT.requestConvertServer(obj);
+        cnvrtpbjs.requestBids({
+            timeout: 2000,
+            bidsBackHandler: CNVRTPWT.renderAllAdUnits
+        });
     });
 </script>
 
 
     <h5>test-div</h5>
-    <div id='test-div'></div>
+    <div id='7774_responsive_slot_yp'></div>
 </body>
 
 </html>

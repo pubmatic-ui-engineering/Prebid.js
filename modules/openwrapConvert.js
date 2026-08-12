@@ -5,7 +5,7 @@ const LOG_WARN_PREFIX = 'OpenWrapConvert: ';
 window.CNVRTPWT = window.CNVRTPWT || {};
 
 window.CNVRTPWT.renderAllAdUnits = function () {
-  var prebid =  getGlobal();
+  var prebid = getGlobal();
   var winners = prebid.getHighestCpmBids();
   for (var i = 0; i < winners.length; i++) {
     window.CNVRTPWT.renderOne(winners[i]);
@@ -14,7 +14,7 @@ window.CNVRTPWT.renderAllAdUnits = function () {
 
 window.CNVRTPWT.renderOne = function (winningBid) {
   if (winningBid && winningBid.adId) {
-    var prebid =  getGlobal();
+    var prebid = getGlobal();
     var div = document.getElementById(winningBid.adUnitCode);
     if (div) {
       var oldIframe = document.getElementById("prebid_ads_iframe_" + winningBid.adUnitCode);
@@ -52,64 +52,149 @@ window.CNVRTPWT.renderOne = function (winningBid) {
   }
 }
 
-// This callback is executed when cosnent management config processing is completed.
 window.CNVRTPWT.requestConvertServer = function (obj, callback) {
   var owNamespace = getGlobal();
-  if (!obj.publisherId) {
-    logWarn(LOG_WARN_PREFIX + 'Error: publisherId is mandatory and cannot be numeric (wrap it in quotes in your config)');
-    return;
+  if (!obj || !obj.publisherId) {
+    var errMsg = LOG_WARN_PREFIX + 'Error: publisherId is mandatory and cannot be numeric (wrap it in quotes in your config)';
+    logWarn(errMsg);
+    return Promise.reject(new Error(errMsg));
+  }
+
+  var settleReadyPromise;
+  var readyPromise = new Promise(function (resolve, reject) {
+    settleReadyPromise = function (err) {
+      if (err) {
+        reject(err);
+      } else {
+        resolve();
+      }
+    };
+  });
+
+  // Use legacy rendering to avoid nested iframes in renderAd (the default display renderer creates an iframe).
+  owNamespace.setConfig({
+    auctionOptions: {
+      legacyRender: true
+    }
+  });
+
+  // Backward-compat: allow publishers to call requestBids() immediately after requestConvertServer().
+  // If consent resolution/S2S config is still in progress, queue requestBids() until we're ready.
+  window.CNVRTPWT.__owConvertServerReady = false;
+  window.CNVRTPWT.__owConvertServerRequestBidsQueue = window.CNVRTPWT.__owConvertServerRequestBidsQueue || [];
+  if (!owNamespace.__owConvertOriginalRequestBids && isFn(owNamespace.requestBids)) {
+    owNamespace.__owConvertOriginalRequestBids = owNamespace.requestBids;
+    owNamespace.requestBids = function () {
+      var args = arguments;
+      var self = this;
+      if (window.CNVRTPWT.__owConvertServerReady === false) {
+        var resolveDeferred;
+        var rejectDeferred;
+        var deferredPromise = new Promise(function (resolve, reject) {
+          resolveDeferred = resolve;
+          rejectDeferred = reject;
+        });
+        window.CNVRTPWT.__owConvertServerRequestBidsQueue.push(function () {
+          try {
+            Promise.resolve(owNamespace.__owConvertOriginalRequestBids.apply(self, args))
+              .then(resolveDeferred, rejectDeferred);
+          } catch (e) {
+            rejectDeferred(e);
+          }
+        });
+        return deferredPromise;
+      }
+      return owNamespace.__owConvertOriginalRequestBids.apply(self, args);
+    };
   }
 
   window.CNVRTPWT.publisherId = obj.publisherId;
   timeMetrics.recordEntryTime("CMP_CALLING_TIME");
 
-  ConsentResolver.getConsentManagementConfig(function (cmConfig) {
-    if (cmConfig && !isEmpty(cmConfig)) {
-      owNamespace.setConfig({
-        consentManagement: cmConfig
-      })
-    }
-
-    var keyWords = obj.keywords;
-    var defaultExtPrebid = {
-      bidderparams: {
-        pubmatic: {
-          publisherId: obj.publisherId,
-          wrapper: {
-            profileid: obj.profileid || null,
-            versionid: obj.versionid || null,
-            keywords: keyWords || null
-          }
-        }
+  function finalizeConvertServerSetup(err) {
+    // Mark ready and drain any queued requestBids() calls.
+    window.CNVRTPWT.__owConvertServerReady = true;
+    while (window.CNVRTPWT.__owConvertServerRequestBidsQueue.length > 0) {
+      var queuedRequestBidsCall = window.CNVRTPWT.__owConvertServerRequestBidsQueue.shift();
+      if (isFn(queuedRequestBidsCall)) {
+        queuedRequestBidsCall();
       }
     }
-    var extPrebid = obj.extPrebid || defaultExtPrebid;
-
-    let s2sConfig = {
-      accountId: obj.accountId || '',
-      enabled: true,
-      allowUnknownBidderCodes: true,
-      bidders: obj.bidders || ['pubmatic'],
-      timeout: obj.timeout || 1000,
-      adapter: obj.adapter || 'prebidServer',
-      endpoint: obj.endpoint || 'https://prebid-server.pubmatic.com/prebidserver/auction',
-      extPrebid: extPrebid
-    };
-
-    if (obj.syncEndpoint && typeof obj.syncEndpoint === 'object') {
-      s2sConfig["syncEndpoint"] = {
-        p1Consent: obj.syncEndpoint.p1Consent || '',
-        noP1Consent: obj.syncEndpoint.noP1Consent || ''
-      };
+    if (owNamespace.__owConvertOriginalRequestBids) {
+      owNamespace.requestBids = owNamespace.__owConvertOriginalRequestBids;
+      delete owNamespace.__owConvertOriginalRequestBids;
     }
-    owNamespace.setConfig({
-      s2sConfig: s2sConfig
+
+    settleReadyPromise(err);
+
+    // Backward-compat: keep supporting the legacy callback signature.
+    if (!err && isFn(callback)) {
+      try {
+        callback();
+      } catch (e) {
+        logWarn(LOG_WARN_PREFIX + 'Error: requestConvertServer callback threw - ' + (e && e.message ? e.message : e));
+      }
+    }
+  }
+
+  try {
+    ConsentResolver.getConsentManagementConfig(function (cmConfig) {
+      try {
+        if (cmConfig && !isEmpty(cmConfig)) {
+          owNamespace.setConfig({
+            consentManagement: cmConfig
+          })
+        }
+
+        var keyWords = obj.keywords;
+        var defaultExtPrebid = {
+          bidderparams: {
+            pubmatic: {
+              publisherId: obj.publisherId,
+              wrapper: {
+                profileid: obj.profileid || null,
+                versionid: obj.versionid || null,
+                keywords: keyWords || null
+              }
+            }
+          }
+        }
+        var extPrebid = obj.extPrebid || defaultExtPrebid;
+
+        let s2sConfig = {
+          accountId: obj.accountId || '',
+          enabled: true,
+          allowUnknownBidderCodes: true,
+          bidders: obj.bidders || ['pubmatic'],
+          timeout: obj.timeout || 1000,
+          adapter: obj.adapter || 'prebidServer',
+          endpoint: obj.endpoint || 'https://prebid-server.pubmatic.com/prebidserver/auction',
+          extPrebid: extPrebid
+        };
+
+        if (obj.syncEndpoint && typeof obj.syncEndpoint === 'object') {
+          s2sConfig["syncEndpoint"] = {
+            p1Consent: obj.syncEndpoint.p1Consent || '',
+            noP1Consent: obj.syncEndpoint.noP1Consent || ''
+          };
+        }
+        owNamespace.setConfig({
+          s2sConfig: s2sConfig
+        });
+        owNamespace.addAdUnits(obj.adUnits);
+
+        finalizeConvertServerSetup(null);
+      } catch (e) {
+        logWarn(LOG_WARN_PREFIX + 'Error: requestConvertServer failed - ' + (e && e.message ? e.message : e));
+        finalizeConvertServerSetup(e);
+      }
     });
-    owNamespace.addAdUnits(obj.adUnits);
-    if (isFn(callback)) {
-      callback();
-    }
-  });
+  } catch (e) {
+    logWarn(LOG_WARN_PREFIX + 'Error: requestConvertServer failed - ' + (e && e.message ? e.message : e));
+    finalizeConvertServerSetup(e);
+  }
+
+  return readyPromise;
 }
 
 // Dynamic Consent Management Handler logic - START
